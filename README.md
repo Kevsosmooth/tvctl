@@ -14,9 +14,9 @@ these 20 TVs" and have it done in parallel.
   stop it at any time.
 
 > Status: early. The CLI works against TVs on the same network, and the direct
-> link has been tested on a Fire TV Cube (bridge on another device) and an
-> NVIDIA Shield (bridge on the TV itself). The TV/phone app
-> with the consent screens is next.
+> link has been tested between two homes with the Remote Help app on a Fire TV
+> Stick and a Fire TV Cube, and with an NVIDIA Shield. The full consent screens
+> are next.
 
 ## Quick start (same network)
 
@@ -33,10 +33,16 @@ Add `--json` to any command for machine-readable output.
 
 ## From anywhere
 
-On Android TV, Google TV and the NVIDIA Shield, the TV owner installs the
+On Android TV, Google TV, Fire TV and the NVIDIA Shield, the TV owner installs the
 **Remote Help** app (`android/`, an early test build) and presses **Start**. It
-runs tvlink on the TV and shows the pairing code. On the helper's machine, save
-that code to a file and continue with `tvctl link` below.
+runs tvlink on the TV and shows the pairing code. On the helper's machine, pair
+once, then connect by name whenever remote help is on:
+
+```sh
+tvctl pair den                            # type the code from the TV
+tvctl link den                            # keeps running; use a second terminal
+tvctl screenshot -t den -o shot.png
+```
 
 Build it with Go, the Android SDK and NDK:
 
@@ -45,23 +51,14 @@ ANDROID_NDK_HOME=/path/to/ndk android/build-tvlink.sh
 cd android && ./gradlew assembleRelease
 ```
 
-To run the bridge by hand instead (or on a phone on the same Wi-Fi, for Fire
-TV), run tvlink. It creates a pairing code file and waits:
+To run the bridge by hand instead, on any device that reaches the TV, run tvlink.
+It creates a pairing code file and waits:
 
 ```sh
 tvlink --code-file tvlink.code --target <tv-ip>:5555
 ```
 
-On the helper's machine, with a copy of that code:
-
-```sh
-tvctl link --code-file tvlink.code        # keeps running; use a second terminal
-tvctl add customer 127.0.0.1:15555
-tvctl screenshot -t customer -o shot.png
-```
-
-Fire TV refuses adb from apps on the TV itself, so there the bridge runs on
-another device on the same Wi-Fi. See [docs/fire-tv.md](docs/fire-tv.md).
+Then pair with `tvctl pair <name> --code-file tvlink.code`.
 
 The TV owner first turns on ADB once; see [docs/setup.md](docs/setup.md).
 
@@ -69,7 +66,7 @@ The TV owner first turns on ADB once; see [docs/setup.md](docs/setup.md).
 
 - [Customer setup, per device, with screenshots](docs/setup.md)
 - [Architecture and connection modes](docs/architecture.md)
-- [Why Fire TV needs a phone bridge](docs/fire-tv.md)
+- [How it works on Fire TV](docs/fire-tv.md)
 - [Setup scripts](docs/scripts.md)
 
 ![TV app screens (design sample)](docs/screenshots/tv-onboarding.png)

@@ -9,8 +9,8 @@ run or pay for.
 ```
 Customer home                                  Helper's machine
 +----------------------------------+           +-------------------------------+
-| tvlink (TV app, or phone app     |  direct   | tvctl (Go, single binary)     |
-|  for Fire TV)                    |  WebRTC   |  - tvctl link: tunnel to TV   |
+| tvlink (in the Remote Help       |  direct   | tvctl (Go, single binary)     |
+|  TV app)                         |  WebRTC   |  - tvctl link: tunnel to TV   |
 |  - answers helpers with the code |<--------->|  - device registry            |
 |  - forwards each stream to the   |           |  - adb wrapper, fan-out       |
 |    TV's adb (port 5555)          |           |  - UI tree for agents         |
@@ -51,7 +51,7 @@ helper's own TURN (Cloudflare's free tier, or a self-hosted coturn) as an option
 
 | Mode | When | How |
 |---|---|---|
-| Direct link (default) | Anywhere | `tvctl link --code-file <file>`, then `tvctl add <name> 127.0.0.1:15555` |
+| Direct link (default) | Anywhere | `tvctl pair <name>` once, then `tvctl link <name>` |
 | Same network | Helper on the TV's LAN | `tvctl add <name> <tv-ip>:5555` |
 | Own VPN | Helper and TV on the helper's own Tailscale/WireGuard network | `tvctl add <name> <vpn-ip>:5555` |
 
@@ -63,13 +63,14 @@ shared with the project author.
 | Device | Bridge | Why |
 |---|---|---|
 | NVIDIA Shield, Google TV | On the TV | On-device adb to 127.0.0.1:5555 works (Shield, Android 11, tested 2026-10-19) |
-| Fire TV | On a phone or other device on the same Wi-Fi | Fire OS refuses on-device adb (see [fire-tv.md](fire-tv.md)) |
+| Fire TV | On the TV, through a private VPN interface | Fire OS refuses plain on-device adb (see [fire-tv.md](fire-tv.md)); tested on Fire OS 7 and 8, 2026-12-25 |
 
 ## Customer onboarding (one time)
 
 1. Turn on ADB debugging (Developer options; on Fire TV press the device name in
    About 7 times first).
-2. Install the app (TV, or phone for Fire TV) and share the pairing code.
+2. Install the app on the TV, press Start and share the pairing code. A Fire TV also
+   asks once to approve the connection.
 3. Tick "Always allow" and press OK on the first ADB connection.
 
 The ADB switch and the first approval are required by Google and Amazon and
@@ -92,7 +93,8 @@ cannot be automated.
 - `ui` returns a compact list of on-screen elements (text, id, bounds, focused,
   clickable), which is what an agent reads to decide the next key press or click.
 - Registry: `~/.config/tvctl/devices.json` (names, addresses, groups). No secrets
-  in it; the ADB key stays in `~/.android/adbkey` and is never printed.
+  in it; pairing codes are kept beside it in `codes/`, readable only by the user,
+  and removed with the TV. The ADB key stays in `~/.android/adbkey` and is never printed.
 
 ## Status
 
@@ -100,4 +102,6 @@ cannot be automated.
   TV Cube through a LAN bridge (2026-10-18), and with the bridge running on a
   Shield itself (2026-10-19: silent app install in 2.7 s while another app kept
   playing).
-- Next: TV/phone app (Kotlin) with consent screens, short codes, optional TURN.
+- Done: Remote Help TV app, on Fire TV too with no other device in the home
+  (2026-12-25).
+- Next: per-session consent prompt, short codes, optional TURN.

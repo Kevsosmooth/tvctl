@@ -7,7 +7,7 @@ minute, survives reboots, and can be undone at any time by turning ADB off.
 |---|---|---|---|
 | NVIDIA Shield | Device Preferences > About > **Build**, 7 presses | **USB debugging** and **Network debugging** | The TV |
 | Google TV / Android TV | System > About > **Android TV OS build**, 7 presses | **USB debugging** | The TV |
-| Fire TV (Stick, Cube) | My Fire TV > About > **device name**, 7 presses | **ADB debugging** | A phone on the same Wi-Fi ([why](fire-tv.md)) |
+| Fire TV (Stick, Cube) | My Fire TV > About > **device name**, 7 presses | **ADB debugging** | The TV |
 
 Then, on every device, the first time a helper connects: tick **Always allow
 from this computer** and press **OK** (**Allow** on the Shield).
@@ -35,8 +35,11 @@ Two different switches, often confused:
 
    ![Developer options with ADB debugging on](screenshots/fire-tv/3-developer-options.png)
 
-4. On the phone: install the app, join the same Wi-Fi as the TV, share the code.
-5. When the helper first connects, this appears on the TV. Tick **Always allow
+4. Install the app on the TV, open it and press **Start**. On the **Connection
+   request** screen no button is highlighted at first: press **Down**, then
+   **Right** until **OK** lights up, and select it ([why it asks](fire-tv.md)).
+5. Share the code shown.
+6. When the helper first connects, this appears on the TV. Tick **Always allow
    from this computer**, then press **OK**.
 
    ![Allow USB debugging popup](screenshots/fire-tv/4-allow-debugging.png)
@@ -93,6 +96,7 @@ Not yet tested on a Google TV device; menu names can differ slightly by brand.
 
 ## Turning it off
 
-- Close or stop the app: the helper is disconnected.
+- Press **Stop** in the app: the helper is disconnected at once. Leaving or closing
+  the app does not end remote help.
 - Turn ADB / Network / USB debugging off: no helper can connect until it is
   turned back on.

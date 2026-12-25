@@ -1,38 +1,49 @@
-# Fire TV setup
+# Fire TV
 
-Fire OS refuses adb connections that start on the TV itself (Amazon change, 2023;
-confirmed on Fire OS 7.7.1.7, 2026-10-18). So on a Fire TV the bridge runs on the
-customer's phone, which reaches the TV's adb over their Wi-Fi like any outside
-device. Shield and Google TV allow on-device adb, so there the TV app alone is enough.
+Fire OS refuses adb connections that start on the TV itself (Amazon change, 2023),
+so an app there cannot simply connect to 127.0.0.1:5555. Connections that arrive
+over a network interface from another address are accepted.
+
+On a Fire TV the Remote Help app therefore opens a private VPN interface that holds
+only two addresses, and tvlink connects to adb from the far one. Nothing else on the
+TV uses that interface, so streaming and browsing are unaffected. No phone, computer
+or other device in the home is needed.
 
 ## What the customer does, once
-
-On the Fire TV:
 
 1. If Developer options is missing: Settings > My Fire TV > About, press the
    device name 7 times.
 2. Settings > My Fire TV > Developer options > ADB debugging > On.
-3. The first time the phone connects, tick "Always allow" and press OK on the
-   "Allow USB debugging?" popup.
+3. Install the Remote Help app, open it and press **Start**.
+4. Fire OS asks to approve a **Connection request**. No button is highlighted at
+   first: press **Down**, then **Right** until **OK** lights up, then select it.
+5. Share the code. The first time a helper connects, tick "Always allow" and press
+   OK on the "Allow USB debugging?" popup.
 
 Step-by-step with screenshots: [setup.md](setup.md#fire-tv).
-
-On the phone: install the app, stay on the same Wi-Fi, share the code.
-
-Nothing is installed on the TV, and "install unknown apps" is not needed: adb
-installs skip it. Both settings survive reboots.
 
 ## What the helper gets
 
 Full adb from anywhere (installs, updates, settings, keys, typing, screenshots),
-but only while the phone app is running on the TV's Wi-Fi. When the phone leaves
-or the app stops, the helper is out.
+while remote help is on. **Stop** in the app ends it; ADB debugging > Off turns it
+off for good.
 
-The customer can stop it by closing the phone app, or turn it off for good with
-ADB debugging > Off.
+Only one VPN can run at a time on Android. If the TV uses another VPN app, starting
+remote help turns that one off.
 
-## Tested 2026-10-18
+## Running the bridge on another device
 
-Helper on a VPS, bridge on a LAN PC standing in for the phone, Fire TV Cube
-(3rd gen, AFTGAZL): linked directly in 11 s with no relay server, screenshot in 0.7 s,
-silent reinstall of a 9.8 MB app in 14 s (about 2 MB/s).
+tvlink can still run on a phone or computer on the same Wi-Fi, with
+`--target <tv-ip>:5555`. Then nothing is installed on the TV.
+
+## Tested
+
+- 2026-12-25, app on a Fire TV Stick (AFTKRT, Fire OS 8.1.8.6), helper in another
+  home: linked directly in 11 s, screenshot in 1.2 s, reinstall of a 12 MB app in
+  12 s, and a 4K film kept playing with the link up.
+- 2026-10-18, bridge on a LAN PC, Fire TV Cube (3rd gen, AFTGAZL, Fire OS 7.7.1.7):
+  linked directly in 11 s, screenshot in 0.7 s, reinstall of a 9.8 MB app in 14 s.
+- 2026-12-25, app on a Fire TV Cube (3rd gen, AFTGAZL, Fire OS 7.7.1.9), helper in
+  another home: linked directly in 11 s, key press in 0.5 s, screenshot in about 7 s.
+  Stop and New code each cut the helper off at once.
+- Not yet tested: the app itself on Fire OS 6 or older.
