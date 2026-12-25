@@ -73,8 +73,8 @@ func (r *Registry) Save() error {
 	return os.Rename(tmp, r.path)
 }
 
-// Upsert adds a device or replaces the one with the same name.
-func (r *Registry) Upsert(d Device) error {
+// Validate checks the device's name and groups.
+func (d Device) Validate() error {
 	if !namePattern.MatchString(d.Name) {
 		return fmt.Errorf("invalid name %q: use lowercase letters, digits and dashes", d.Name)
 	}
@@ -82,6 +82,14 @@ func (r *Registry) Upsert(d Device) error {
 		if !namePattern.MatchString(g) {
 			return fmt.Errorf("invalid group %q", g)
 		}
+	}
+	return nil
+}
+
+// Upsert adds a device or replaces the one with the same name.
+func (r *Registry) Upsert(d Device) error {
+	if err := d.Validate(); err != nil {
+		return err
 	}
 	for i := range r.Devices {
 		if r.Devices[i].Name == d.Name {

@@ -1,6 +1,8 @@
 package io.github.kevsosmooth.tvremote
 
 import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
@@ -27,7 +29,7 @@ class MainActivity : Activity() {
         toggle = findViewById(R.id.toggle)
         newCode = findViewById(R.id.new_code)
         toggle.setOnClickListener {
-            if (LinkState.phase == LinkState.Phase.STOPPED) LinkService.start(this) else LinkService.stop(this)
+            if (LinkState.phase == LinkState.Phase.STOPPED) start() else LinkService.stop(this)
         }
         newCode.setOnClickListener { LinkService.newCode(this) }
         toggle.requestFocus()
@@ -45,6 +47,26 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    /** Fire TV needs the owner's OK for the tunnel first; Android remembers it. */
+    private fun start() {
+        // prepare() takes the VPN from any other app using it, so only Start may call it.
+        val ask = if (AdbTunnel.needed(this)) VpnService.prepare(this) else null
+        tunnelApproved = ask == null
+        if (ask == null) LinkService.start(this) else startActivityForResult(ask, REQUEST_TUNNEL)
+    }
+
+    /** What Start found last time; only picks the hint. */
+    private var tunnelApproved: Boolean
+        get() = getPreferences(MODE_PRIVATE).getBoolean(TUNNEL_APPROVED, false)
+        set(value) = getPreferences(MODE_PRIVATE).edit().putBoolean(TUNNEL_APPROVED, value).apply()
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_TUNNEL) return
+        tunnelApproved = resultCode == RESULT_OK
+        if (tunnelApproved) LinkService.start(this) else detail.setText(R.string.vpn_needed)
+    }
+
     private fun show() {
         val phase = LinkState.phase
         status.setText(
@@ -57,7 +79,11 @@ class MainActivity : Activity() {
             },
         )
         code.text = LinkState.code?.let(::grouped) ?: getString(R.string.code_none)
-        detail.text = LinkState.lastLine
+        if (phase == LinkState.Phase.STOPPED && LinkState.lastLine.isEmpty() && AdbTunnel.needed(this) && !tunnelApproved) {
+            detail.setText(R.string.vpn_hint)
+        } else {
+            detail.text = LinkState.lastLine
+        }
         toggle.setText(if (phase == LinkState.Phase.STOPPED) R.string.start else R.string.stop)
         newCode.isEnabled = phase != LinkState.Phase.STOPPED
     }
@@ -75,4 +101,9 @@ class MainActivity : Activity() {
 
     /** "abcdefgh..." -> "abcd efgh ...", easier to read aloud. Spaces are ignored by tvctl. */
     private fun grouped(raw: String) = raw.chunked(4).joinToString(" ")
+
+    private companion object {
+        const val REQUEST_TUNNEL = 1
+        const val TUNNEL_APPROVED = "tunnel_approved"
+    }
 }

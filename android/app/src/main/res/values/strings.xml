@@ -15,4 +15,6 @@
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="new_code">New code</string>
+    <string name="vpn_hint">Start asks to set up a connection. Press Down, then Right until OK lights up, then select it.</string>
+    <string name="vpn_needed">Remote help needs the connection request approved. Press Start, then Down and Right until OK lights up, and select it.</string>
 </resources>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 
 	"github.com/pion/webrtc/v4"
@@ -14,6 +15,10 @@ type Options struct {
 	// ICE lists STUN servers (find our public address) and TURN servers (relay
 	// for networks that block direct connections).
 	ICE []webrtc.ICEServer
+
+	// Skip is an address of ours never offered as a route: the TV app's own
+	// tunnel, which leads nowhere else.
+	Skip netip.Addr
 
 	loopbackOnly bool // tests: both ends on this machine
 }
@@ -43,6 +48,10 @@ func newPeer(opt Options) (*webrtc.PeerConnection, error) {
 	var se webrtc.SettingEngine
 	se.DetachDataChannels()
 	se.SetInterfaceFilter(physicalInterface)
+	if opt.Skip.IsValid() {
+		skip := net.IP(opt.Skip.AsSlice())
+		se.SetIPFilter(func(ip net.IP) bool { return !ip.Equal(skip) })
+	}
 	if opt.loopbackOnly {
 		se.SetIncludeLoopbackCandidate(true)
 		se.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })

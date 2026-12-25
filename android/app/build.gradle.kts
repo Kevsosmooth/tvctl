@@ -36,6 +36,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the released app, which has another signing key.
+            applicationIdSuffix = ".test"
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

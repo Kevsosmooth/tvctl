@@ -4,22 +4,27 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.VpnService
 import android.os.Build
-import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import java.io.File
+import java.io.IOException
 
 /**
  * Runs tvlink (bundled as libtvlink.so) while the TV owner keeps remote help on.
  * tvlink forwards a helper holding the pairing code to the TV's own adb.
  */
-class LinkService : Service() {
-    @Volatile private var process: Process? = null
+class LinkService : VpnService() {
+    private val main = Handler(Looper.getMainLooper())
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    // Main thread only, like tunnel.
+    private var process: Process? = null
+    private var tunnel: AdbTunnel? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -48,15 +53,19 @@ class LinkService : Service() {
         LinkState.update(phase = LinkState.Phase.STARTING, code = null, lastLine = "")
         val binary = File(applicationInfo.nativeLibraryDir, "libtvlink.so")
         val started = try {
+            if (AdbTunnel.needed(this)) tunnel = AdbTunnel.open(this)
+            val route = tunnel?.options ?: listOf("--target", ADB_TARGET)
             ProcessBuilder(
-                binary.path,
-                "--code-file", codeFile().path,
-                "--target", ADB_TARGET,
-                "--android-sdk", Build.VERSION.SDK_INT.toString(),
+                listOf(
+                    binary.path,
+                    "--code-file", codeFile().path,
+                    "--android-sdk", Build.VERSION.SDK_INT.toString(),
+                ) + route,
             )
                 .redirectErrorStream(true)
                 .start()
         } catch (e: Exception) {
+            closeTunnel()
             LinkState.update(phase = LinkState.Phase.STOPPED, lastLine = "Could not start tvlink: ${e.message}")
             stopSelf()
             return
@@ -65,26 +74,45 @@ class LinkService : Service() {
         Thread({ readOutput(started) }, "tvlink-output").start()
     }
 
+    /** Follows tvlink on its own thread; everything it learns is applied on the main one. */
     private fun readOutput(p: Process) {
-        p.inputStream.bufferedReader().forEachLine { line ->
-            if (process !== p) return@forEachLine
-            val phase = LinkState.phaseFor(line)
-            val code = if (phase == LinkState.Phase.WAITING && LinkState.code == null) readCode() else LinkState.code
-            LinkState.update(phase = phase ?: LinkState.phase, code = code, lastLine = line)
+        try {
+            p.inputStream.bufferedReader().forEachLine { line ->
+                val phase = LinkState.phaseFor(line)
+                val code = if (phase == LinkState.Phase.WAITING) readCode() else null
+                whileRunning(p) {
+                    LinkState.update(phase = phase ?: LinkState.phase, code = code ?: LinkState.code, lastLine = line)
+                }
+            }
+        } catch (e: IOException) {
+            // Expected on Stop: ending tvlink closes its output while this is reading it.
+            Log.i("LinkService", "tvlink output closed: ${e.message}")
         }
         val exit = p.waitFor()
-        if (process === p) {
+        whileRunning(p) {
             process = null
-            LinkState.update(phase = LinkState.Phase.STOPPED, lastLine = "tvlink stopped (exit $exit). ${LinkState.lastLine}")
+            closeTunnel()
+            LinkState.update(phase = LinkState.Phase.STOPPED, code = null, lastLine = "tvlink stopped (exit $exit). ${LinkState.lastLine}")
             stopSelf()
         }
     }
 
+    /** Skips news from a tvlink that was stopped or replaced meanwhile. */
+    private fun whileRunning(p: Process, action: () -> Unit) {
+        main.post { if (process === p) action() }
+    }
+
     private fun stopLink() {
+        closeTunnel()
         val p = process ?: return
         process = null
         p.destroy()
         LinkState.update(phase = LinkState.Phase.STOPPED, code = null, lastLine = "Stopped")
+    }
+
+    private fun closeTunnel() {
+        tunnel?.close()
+        tunnel = null
     }
 
     private fun readCode(): String? = runCatching { codeFile().readText().trim() }.getOrNull()

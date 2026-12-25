@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -22,6 +23,17 @@ func TestCodeRoundTrip(t *testing.T) {
 	}
 	if _, err := ParseCode("not-a-code"); err == nil {
 		t.Error("expected an error")
+	}
+}
+
+func TestParseCodeForgivesLookalikes(t *testing.T) {
+	want, err := ParseCode("llll oooo abcd efgh ijkm npqr sa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseCode("1l1l 0o0o abcd-efgh-ijkm npqr sa\r\n")
+	if err != nil || got != want {
+		t.Fatalf("got %v, %v", got, err)
 	}
 }
 
@@ -98,7 +110,7 @@ func TestLinkCarriesLargeStream(t *testing.T) {
 	defer cancel()
 	board := &memBoard{}
 	code, _ := NewCode()
-	go func() { _ = Serve(ctx, board, code, echoServer(t), local, t.Logf) }()
+	go func() { _ = Serve(ctx, board, code, ConnectTCP(echoServer(t)), local, t.Logf) }()
 	time.Sleep(100 * time.Millisecond) // let Serve start watching
 
 	link, err := Dial(ctx, board, code, local)
@@ -138,8 +150,95 @@ func TestDialWithWrongCodeTimesOut(t *testing.T) {
 	board := &memBoard{}
 	tvCode, _ := NewCode()
 	otherCode, _ := NewCode()
-	go func() { _ = Serve(ctx, board, tvCode, echoServer(t), local, t.Logf) }()
+	go func() { _ = Serve(ctx, board, tvCode, ConnectTCP(echoServer(t)), local, t.Logf) }()
 	if _, err := Dial(ctx, board, otherCode, local); err == nil {
 		t.Fatal("connected with the wrong code")
+	}
+}
+
+func TestServeStopsWhileTheBoardHangs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	code, _ := NewCode()
+	done := make(chan error, 1)
+	// memBoard never closes its channels, like a board stuck on a dead relay.
+	go func() { done <- Serve(ctx, &memBoard{}, code, ConnectTCP("127.0.0.1:1"), local, t.Logf) }()
+	time.Sleep(50 * time.Millisecond) // let Serve start watching
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("still serving after stop")
+	}
+}
+
+// stuckBoard receives notes but never finishes posting one.
+type stuckBoard struct {
+	*memBoard
+	posting chan struct{}
+}
+
+func (b stuckBoard) Post(context.Context, string, string) error {
+	close(b.posting)
+	select {}
+}
+
+func TestServeStopsWhilePostingHangs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	code, _ := NewCode()
+	board := stuckBoard{&memBoard{}, make(chan struct{})}
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, board, code, ConnectTCP("127.0.0.1:1"), local, t.Logf) }()
+	time.Sleep(50 * time.Millisecond) // let Serve start watching
+	go func() { _, _ = Dial(ctx, board.memBoard, code, local) }()
+	select {
+	case <-board.posting:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no answer posted")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("still serving after stop")
+	}
+}
+
+func TestStopEndsAnOpenConnection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tvCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	board := &memBoard{}
+	code, _ := NewCode()
+	go func() { _ = Serve(tvCtx, board, code, ConnectTCP(echoServer(t)), local, t.Logf) }()
+	time.Sleep(50 * time.Millisecond) // let Serve start watching
+	link, err := Dial(ctx, board, code, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer link.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = link.Forward(ctx, ln) }()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := conn.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	_, err = conn.Read(make([]byte, 1))
+	var timeout net.Error
+	if err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatalf("connection still open after stop: %v", err)
 	}
 }

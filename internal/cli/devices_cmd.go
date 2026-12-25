@@ -85,12 +85,8 @@ func (a *app) addCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reg, err := a.registry()
-			if err != nil {
-				return err
-			}
 			dev := registry.Device{Name: args[0], Address: addr, Groups: groups}
-			if err := reg.Upsert(dev); err != nil {
+			if err := dev.Validate(); err != nil {
 				return err
 			}
 			ctx, cancel := a.deviceContext(cmd.Context())
@@ -98,10 +94,12 @@ func (a *app) addCmd() *cobra.Command {
 			if dev.Model, err = probeModel(ctx, tv.New(a.client(), addr)); err != nil {
 				return fmt.Errorf("%w (if the TV shows an \"Allow debugging?\" prompt, accept it and run add again)", err)
 			}
-			if err := reg.Upsert(dev); err != nil {
+			// Only now, since the registry may change during a slow probe.
+			reg, err := a.registry()
+			if err != nil {
 				return err
 			}
-			if err := reg.Save(); err != nil {
+			if err := saveAdded(reg, dev); err != nil {
 				return err
 			}
 			if a.jsonOut {
@@ -115,6 +113,23 @@ func (a *app) addCmd() *cobra.Command {
 	return cmd
 }
 
+// saveAdded stores a TV added by hand. A name that moves to another address may be
+// another TV now, so the pairing code it had is dropped first.
+func saveAdded(reg *registry.Registry, dev registry.Device) error {
+	if owner := reg.PairedAt(dev.Address); owner != "" && owner != dev.Name {
+		return fmt.Errorf("%s belongs to %s; use that name", dev.Address, owner)
+	}
+	if old, err := reg.Get(dev.Name); err != nil || old.Address != dev.Address {
+		if err := reg.RemoveCode(dev.Name); err != nil {
+			return err
+		}
+	}
+	if err := reg.Upsert(dev); err != nil {
+		return err
+	}
+	return reg.Save()
+}
+
 func probeModel(ctx context.Context, d *tv.Device) (string, error) {
 	if err := d.Connect(ctx); err != nil {
 		return "", err
@@ -126,7 +141,6 @@ func probeModel(ctx context.Context, d *tv.Device) (string, error) {
 	return strings.TrimSpace(info.Manufacturer + " " + info.Model), nil
 }
 
-// normalizeAddress accepts host or host:port and defaults to adb's port 5555.
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.:-]*$`)
 
 // normalizeAddress accepts host or host:port (adb's default port 5555 when missing)
@@ -139,10 +153,11 @@ func normalizeAddress(s string) (string, error) {
 	if !hostPattern.MatchString(host) {
 		return "", fmt.Errorf("invalid address %q", s)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
 		return "", fmt.Errorf("invalid port in %q", s)
 	}
-	return net.JoinHostPort(host, port), nil
+	return registry.LoopbackByNumber(net.JoinHostPort(host, strconv.Itoa(n))), nil
 }
 
 func (a *app) removeCmd() *cobra.Command {
@@ -161,6 +176,9 @@ func (a *app) removeCmd() *cobra.Command {
 			}
 			// Disconnect is best effort: the TV may already be offline.
 			_ = a.client().Disconnect(cmd.Context(), dev.Address)
+			if err := reg.RemoveCode(dev.Name); err != nil {
+				return err
+			}
 			if err := reg.Remove(dev.Name); err != nil {
 				return err
 			}

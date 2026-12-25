@@ -31,10 +31,14 @@ func NewCode() (Code, error) {
 	return c, err
 }
 
+// lookalikes maps digits that never appear in a code to the letters they get
+// mistaken for when read off a TV screen.
+var lookalikes = strings.NewReplacer("-", "", " ", "", "\n", "", "\r", "", "1", "L", "0", "O")
+
 // ParseCode reads a code written by String. Case, spaces and dashes are ignored.
 func ParseCode(s string) (Code, error) {
 	var c Code
-	clean := strings.ToUpper(strings.NewReplacer("-", "", " ", "", "\n", "").Replace(s))
+	clean := strings.ToUpper(lookalikes.Replace(s))
 	b, err := codeEncoding.DecodeString(clean)
 	if err != nil || len(b) != len(c) {
 		return c, fmt.Errorf("pairing code is not valid")
