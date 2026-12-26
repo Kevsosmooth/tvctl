@@ -46,4 +46,10 @@ tvlink can still run on a phone or computer on the same Wi-Fi, with
 - 2026-12-25, app on a Fire TV Cube (3rd gen, AFTGAZL, Fire OS 7.7.1.9), helper in
   another home: linked directly in 11 s, key press in 0.5 s, screenshot in about 7 s.
   Stop and New code each cut the helper off at once.
+- 2026-12-26, app on a Fire TV (AFTHA004), helper in another home: linked directly in
+  6 s; keys, screenshots, reading the screen and installs all worked.
+- 2026-12-26, app on a Fire TV Cube (3rd gen, AFTGAZL, Fire OS 7.7.1.9), same home:
+  volume, typing, install and uninstall took about 1 s each; Stop cut the helper off.
+- `tvctl ui` cannot read a screen that never stops moving (a page with animated ads);
+  use `tvctl screenshot` and `tvctl tap` there.
 - Not yet tested: the app itself on Fire OS 6 or older.
